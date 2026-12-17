@@ -90,12 +90,15 @@ def submit_report(receipt_token):
             else:
                 raise
 
+    # #1112: `final` (default True) completes the task; final=False is an
+    # interim report (in-progress) that keeps the task open for more reports.
     task, receipt = ReportSubmissionService.submit(
         receipt_token=receipt_token,
         provider_guid=g.provider.guid,
         provider_payload=provider_payload,
         notes=data.get('notes'),
         receipt_message=data.get('receipt_message'),
+        final=bool(data.get('final', True)),
     )
     return jsonify({
         'task': task.to_dict(),

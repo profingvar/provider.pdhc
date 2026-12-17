@@ -6,6 +6,7 @@ with fallback to legacy status push for old-format requests.
 import logging
 from flask import current_app
 from ..models import ProviderTask, InboundRequest
+from ..errors import APIError
 from .upstream_client import UpstreamClient
 
 logger = logging.getLogger(__name__)
@@ -55,8 +56,14 @@ class StatusCallbackService:
                     '(that path discards observations).',
                     inbound.request_guid, ', '.join(missing),
                 )
-                return
-            StatusCallbackService._push_via_composite_key(
+                # #1112: do not return silently — a report that cannot be
+                # delivered must not let the caller mark the task complete.
+                raise APIError(
+                    'Kan inte leverera rapporten till vårdsystemet (saknar: '
+                    + ', '.join(missing) + '). Rapporten är inte skickad.',
+                    code='REPORT_NOT_DELIVERED', status_code=502,
+                )
+            return StatusCallbackService._push_via_composite_key(
                 gateway_url, provider_token, inbound, provider_guid,
                 status, report_payload, path='/provider/report',
             )
@@ -104,9 +111,15 @@ class StatusCallbackService:
                 db.session.commit()
                 logger.info('Submitted report for %s via composite key → %s',
                             inbound.request_guid, status)
+            return result
         except Exception as e:
             logger.warning('Failed to submit report for %s: %s',
                            inbound.request_guid, str(e))
+            # #1112: a report push that failed must surface to the caller so
+            # the task is not marked complete on a silent upstream rejection.
+            # Status-only pushes (no payload) keep their best-effort behaviour.
+            if report_payload is not None:
+                raise
 
     @staticmethod
     def _push_legacy(base_url, sso_key, inbound, provider_guid, status):

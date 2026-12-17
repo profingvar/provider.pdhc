@@ -6,8 +6,10 @@ OK and log report.received, but the observations themselves are silently
 dropped. So when GATEWAY_SERVICE_URL is missing, the service must keep
 the data local and log loudly — not fall back to request.pdhc.
 """
+import pytest
 from unittest.mock import patch
 
+from app.errors import APIError
 from app.extensions import db
 from app.models import InboundRequest
 from app.services.status_callback import StatusCallbackService
@@ -33,7 +35,8 @@ def _make_inbound(receipt_token='rt-1', provider_guid='provider1',
 
 def test_report_with_payload_requires_gateway_url(app, caplog):
     """report_payload set + GATEWAY_SERVICE_URL missing → no upstream push,
-    loud error log, data stays local."""
+    loud error log, data stays local, and (#1112) the caller is told by a
+    raised APIError so the task is not marked complete on a silent loss."""
     _make_inbound()
     app.config['PROVIDER_TOKEN'] = 'pat-xyz'
     app.config['REQUEST_SERVICE_URL'] = 'https://request.pdhc.se'
@@ -43,11 +46,13 @@ def test_report_with_payload_requires_gateway_url(app, caplog):
     with patch.object(StatusCallbackService, '_push_via_composite_key') as composite, \
          patch.object(StatusCallbackService, '_push_legacy') as legacy:
         with caplog.at_level('ERROR'):
-            StatusCallbackService.push_status(
-                'rt-1', 'provider1', 'completed',
-                report_payload={'observations': [{'value': 7.2}]},
-            )
+            with pytest.raises(APIError) as ei:
+                StatusCallbackService.push_status(
+                    'rt-1', 'provider1', 'completed',
+                    report_payload={'observations': [{'value': 7.2}]},
+                )
 
+        assert ei.value.code == 'REPORT_NOT_DELIVERED'
         composite.assert_not_called()
         legacy.assert_not_called()
         assert any('GATEWAY_SERVICE_URL' in r.message for r in caplog.records)
@@ -98,9 +103,11 @@ def test_report_with_payload_blocked_when_grant_missing(app, caplog):
 
     with patch.object(StatusCallbackService, '_push_via_composite_key') as composite:
         with caplog.at_level('ERROR'):
-            StatusCallbackService.push_status(
-                'rt-1', 'provider1', 'completed',
-                report_payload={'observations': [{'value': 7.2}]},
-            )
+            with pytest.raises(APIError) as ei:
+                StatusCallbackService.push_status(
+                    'rt-1', 'provider1', 'completed',
+                    report_payload={'observations': [{'value': 7.2}]},
+                )
+        assert ei.value.code == 'REPORT_NOT_DELIVERED'
         composite.assert_not_called()
         assert any('grant_token' in r.message for r in caplog.records)
