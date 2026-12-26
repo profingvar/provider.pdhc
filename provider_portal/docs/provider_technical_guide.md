@@ -38,7 +38,7 @@ The PDHC Provider Portal is a Flask-based application that enables healthcare pr
 All API and web access is authenticated via API keys sent in the `X-API-Key` HTTP header (API) or stored in the Flask session (web UI).
 
 ```
-X-API-Key: YfLOkY0PtmVv0Vu214zlna4D1aOmg4Nv2wo1Fixs4CE
+X-API-Key: <your-api-key>
 ```
 
 ### Who issues keys?

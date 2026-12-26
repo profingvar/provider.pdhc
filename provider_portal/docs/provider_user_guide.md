@@ -26,7 +26,7 @@ Your API key is issued by the **PDHC system administrator**. The key is generate
 
 ### Key details
 
-- The key is a long random string (e.g. `YfLOkY0PtmVv0Vu214zlna4D1aOmg4Nv2wo1Fixs4CE`)
+- The key is a long random string of about 43 letters, digits, `-` and `_`
 - It is shown **exactly once** when created — if lost, a new key must be issued
 - Keys may have an expiry date — the administrator will inform you
 - Each key has scopes (`read`, `write`) that determine what you can do
