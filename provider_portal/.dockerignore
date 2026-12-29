@@ -11,10 +11,6 @@
 =*
 =2.32.0
 
-# Installed from requirements.txt (pinned); a stale local copy or symlink here
-# would shadow the pinned package because /app is first on sys.path.
-pdhc_keyauth
-
 # Not needed at runtime
 tests/
 .pytest_cache/

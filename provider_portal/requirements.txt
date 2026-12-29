@@ -42,11 +42,7 @@ requests==2.34.2
 # transitive closure is still loose; this is the one with a known hazard.
 SQLAlchemy==2.0.52
 
-# DEBT-63 (2026-12-29): pdhc_keyauth is PINNED to an immutable commit instead
-# of the old untracked symlink/copy in provider_portal/pdhc_keyauth. 723b396 =
-# "Harden keyauth: constant-time keys, CSRF, fail-closed config" (DEBT-39/40);
-# the provider's own CSRF check (app/web/__init__.py) imports its security
-# module. The repository is PRIVATE: an anonymous fetch of this URL returns
-# 404, so the build host needs GitHub credentials (e.g. a read-only token in
-# ~/.netrc or a pip index-url credential) for `pip install` to succeed.
-pdhc_keyauth @ https://github.com/profingvar/pdhc_keyauth/archive/723b396.tar.gz
+# DEBT-63: pdhc_keyauth is a private repo (cannot be fetched unauthenticated
+# inside Docker). Production copies pdhc_keyauth@723b396 into provider_portal/pdhc_keyauth
+# and Dockerfile verifies pdhc_keyauth/security.py is present at build time.
+# Dev/test hosts with GitHub auth can install via requirements-keyauth.txt.
