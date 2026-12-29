@@ -5,8 +5,19 @@ load_dotenv()
 
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'change-me')
+    # DEBT-63: no insecure default. create_app() refuses to boot with an
+    # empty/placeholder SECRET_KEY or an empty DATABASE_URL unless TESTING or
+    # PROVIDER_ENV=development (see app/boot_guards.py).
+    SECRET_KEY = os.environ.get('SECRET_KEY', '')
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL')
+    PROVIDER_ENV = os.environ.get('PROVIDER_ENV', 'production').strip().lower()
+
+    # Session cookie hardening (DEBT-63). SESSION_COOKIE_SECURE is left to
+    # the deployment (true behind the HTTPS reverse proxy) so local HTTP
+    # development keeps working; set SESSION_COOKIE_SECURE=true in .env.
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() in ('true', '1', 'yes')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     BOOTSTRAP_API_KEY = os.environ.get('BOOTSTRAP_API_KEY')
     BOOTSTRAP_PROVIDER_NAME = os.environ.get('BOOTSTRAP_PROVIDER_NAME', 'System Administrator')
@@ -46,6 +57,7 @@ class Config:
 
 class TestConfig(Config):
     TESTING = True
+    SECRET_KEY = 'test-secret-key-not-for-production'
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     BOOTSTRAP_API_KEY = 'test-bootstrap-key'
     PROVIDER_GUID = 'test-instance-guid'

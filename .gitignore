@@ -1,7 +1,13 @@
 # Secrets and environment
 .env
 .env.*
+.env.bak*
 !.env.example
+
+# Server-side backups (DEBT-62): never commit *.bak* / *.pre* copies, which
+# can hold secrets (e.g. .env.bak.*, config.py.pre1049.*)
+*.bak*
+*.pre*
 
 # Symlinked private dependency
 provider_portal/pdhc_keyauth
@@ -35,6 +41,7 @@ Thumbs.db
 
 # Stray local artifacts
 =*
+=2.32.0
 1.
 AT_fev1_plot.html
 *subscription_design copy*

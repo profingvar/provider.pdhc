@@ -1,0 +1,46 @@
+# skolhalsovard.pdhc — a provider-portal instance (same code as provider1)
+# dedicated to ONE provider organisation: SkolserviceAB / Skolhälsoservice.
+# The portal is single-tenant (PROVIDER_GUID binds it to one org), so the
+# school needs its own instance to receive dispatched ServiceRequests.
+#
+# Use ON TOP of docker-compose.yml (Docker Compose >= 2.24 for !override):
+#   docker-compose -f docker-compose.yml -f docker-compose.skolhalsovard.yml up -d --build
+# Every name below matches what is running on the Mac mini (checked
+# 2026-12-29): project skolhalsovard, containers skolhalsovard_{app,db},
+# 127.0.0.1:9190 (app) / 127.0.0.1:9191 (db), volume
+# skolhalsovard_skolhalsovard_pgdata, subnet 10.181.0.0/24.
+name: skolhalsovard
+
+services:
+  db:
+    container_name: skolhalsovard_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-skolhalsovard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-skolhalsovard_db}
+    ports: !override
+      # §3: pin 127.0.0.1 so only the reverse proxy reaches it, never the LAN.
+      - "127.0.0.1:9191:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-skolhalsovard}"]
+
+  app:
+    container_name: skolhalsovard_app
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-skolhalsovard}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/${POSTGRES_DB:-skolhalsovard_db}
+    ports: !override
+      # host 9190 -> container 9070.
+      - "127.0.0.1:9190:9070"
+
+volumes:
+  pgdata:
+    name: skolhalsovard_skolhalsovard_pgdata
+
+networks:
+  # Docker's default address pools are EXHAUSTED on this box (CLAUDE.md §8),
+  # so this project pins its own subnet. record.pdhc took 10.180.0.0/24;
+  # this is the next one.
+  default:
+    ipam:
+      config:
+        - subnet: 10.181.0.0/24

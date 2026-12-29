@@ -1,5 +1,7 @@
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 from .extensions import db, migrate
+from .boot_guards import validate_boot_config
 from config import Config
 
 
@@ -10,6 +12,14 @@ def create_app(config_class=Config):
         template_folder='../templates',
     )
     app.config.from_object(config_class)
+
+    # DEBT-63: refuse to boot with an empty/placeholder SECRET_KEY or no
+    # DATABASE_URL, outside TESTING or PROVIDER_ENV=development.
+    validate_boot_config(app.config)
+
+    # DEBT-63: one trusted reverse proxy (nginx on the Mac mini) sets
+    # X-Forwarded-For/-Proto/-Host; trust exactly one hop.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
     migrate.init_app(app, db)

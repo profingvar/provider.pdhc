@@ -1,9 +1,22 @@
-name: provider1
+# One repo, two deployments (DEBT-61):
+#   provider1      — this file alone; every default below is provider1's.
+#   skolhalsovard  — this file + docker-compose.skolhalsovard.yml:
+#       docker-compose -f docker-compose.yml -f docker-compose.skolhalsovard.yml up -d --build
+#     (or COMPOSE_FILE=docker-compose.yml:docker-compose.skolhalsovard.yml in
+#     that instance's .env). The override pins skolhalsovard's project,
+#     container, volume and port names and its subnet, so a deploy there does
+#     not depend on the PROVIDER_* variables below.
+#
+# PROVIDER_INSTANCE / PROVIDER_APP_PORT / PROVIDER_DB_PORT can also be set in
+# .env to stand up another instance. WARNING: running this file alone in a
+# directory whose .env does not set them deploys AS provider1 (same project
+# and container names) and would replace provider1's containers.
+name: ${PROVIDER_INSTANCE:-provider1}
 
 services:
   db:
     image: postgres:16-alpine
-    container_name: provider1_db
+    container_name: ${PROVIDER_INSTANCE:-provider1}_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-provider_portal}
@@ -12,11 +25,11 @@ services:
     ports:
       # Ticket #76: pin host interface so only localhost (= reverse proxy) can
       # reach the DB/app. Without the 127.0.0.1: prefix docker binds to 0.0.0.0
-      # and the colima ssh-mux forwarder exposes *:9071 on the LAN
+      # and the colima ssh-mux forwarder exposes the port on the LAN
       # (CLAUDE.md §3 violation).
-      - "127.0.0.1:9071:5432"
+      - "127.0.0.1:${PROVIDER_DB_PORT:-9071}:5432"
     volumes:
-      - provider1_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-provider_portal}"]
       interval: 5s
@@ -25,7 +38,7 @@ services:
 
   app:
     build: .
-    container_name: provider1_app
+    container_name: ${PROVIDER_INSTANCE:-provider1}_app
     restart: unless-stopped
     env_file: .env
     environment:
@@ -36,7 +49,8 @@ services:
       # mitigation (#785's comment block); the compose did not apply it.
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-provider_portal}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/${POSTGRES_DB:-provider_portal_db}
     ports:
-      - "127.0.0.1:9070:9070"
+      # host port -> container 9070 (the image's internal port never changes).
+      - "127.0.0.1:${PROVIDER_APP_PORT:-9070}:9070"
     depends_on:
       db:
         condition: service_healthy
@@ -47,4 +61,8 @@ services:
       retries: 3
 
 volumes:
-  provider1_pgdata:
+  pgdata:
+    # Explicit name = the volume the pre-DEBT-61 file created
+    # (<project>_<key>, key was "provider1_pgdata"): provider1 keeps
+    # provider1_provider1_pgdata, so no data moves on redeploy.
+    name: ${PROVIDER_INSTANCE:-provider1}_${PROVIDER_INSTANCE:-provider1}_pgdata

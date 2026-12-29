@@ -1,0 +1,36 @@
+# DEBT-62: keep secrets, backups and dev-only files out of the image.
+# The Dockerfile does `COPY . .`; without this file the live .env, its
+# .env.bak.* copies and *.pre* backups on the server were baked into images.
+.env
+.env.*
+!.env.example
+*.bak
+*.bak.*
+*.bak*
+*.pre*
+=*
+=2.32.0
+
+# Installed from requirements.txt (pinned); a stale local copy or symlink here
+# would shadow the pinned package because /app is first on sys.path.
+pdhc_keyauth
+
+# Not needed at runtime
+tests/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.git
+.gitignore
+.dockerignore
+docker-compose*.yml
+changed_files.md
+logs/
+*.log
+.DS_Store
+.claude/
+.vscode/
+.idea/

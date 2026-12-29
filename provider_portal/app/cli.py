@@ -13,13 +13,16 @@ def sync_run():
 
     svc = RequestSubscriptionService(app=current_app._get_current_object())
     provider_guid = current_app.config.get('PROVIDER_GUID')
+    provider_token = current_app.config.get('PROVIDER_TOKEN')
     sso_key = current_app.config.get('SSO_API_KEY')
 
     if not provider_guid:
         click.echo('Error: PROVIDER_GUID not configured in .env')
         return
-    if not sso_key:
-        click.echo('Error: SSO_API_KEY not configured in .env')
+    # PAT-based feed (#140) needs only PROVIDER_TOKEN; SSO_API_KEY is the
+    # legacy /requests path. Require EITHER, not SSO_API_KEY unconditionally.
+    if not provider_token and not sso_key:
+        click.echo('Error: neither PROVIDER_TOKEN (PAT) nor SSO_API_KEY configured in .env')
         return
 
     click.echo(f'Syncing for provider {provider_guid}...')

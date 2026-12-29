@@ -5,3 +5,14 @@
 - 2026-12-17 app/api/provider_tasks.py — #1112: accept final flag
 - 2026-12-17 templates/report_form.html — #1112: Delrapport checkbox
 - 2026-12-17 tests/test_report_submission.py, tests/test_status_callback.py — #1112 tests
+- 2026-12-29 app/cli.py — DEBT-61: `flask sync run` accepts PROVIDER_TOKEN (PAT) or SSO_API_KEY (from skolhalsovard's server-only fix)
+- 2026-12-29 migrations/versions/b1c2d3e4f5a6_add_sync_state.py — DEBT-61: create the sync_state table (from skolhalsovard)
+- 2026-12-29 docker-compose.yml, docker-compose.skolhalsovard.yml — DEBT-61: one repo deploys provider1 (defaults) and skolhalsovard (override file)
+- 2026-12-29 .dockerignore (root + provider_portal), .gitignore — DEBT-62: keep .env, backups, tests and local pdhc_keyauth out of images and git
+- 2026-12-29 requirements.txt — DEBT-63: pin pdhc_keyauth@723b396
+- 2026-12-29 config.py, app/boot_guards.py, app/__init__.py — DEBT-63: boot guards, ProxyFix, session cookie flags
+- 2026-12-29 app/api/inbound.py — DEBT-63: X-Push-Secret via hmac.compare_digest, fail closed
+- 2026-12-29 app/web/__init__.py, templates/dashboard.html, templates/task_detail.html, templates/report_form.html — DEBT-63: CSRF on accept/report/sync, confirm() on Sync and Acknowledge
+- 2026-12-29 static/css/pdhc.css — DEBT-63: 15px base font, :focus-visible ring
+- 2026-12-29 .env.example — DEBT-63: PROVIDER_TOKEN, GATEWAY_SERVICE_*, KEYAUTH_INTERNAL_SERVICE_KEY, PROVIDER_ENV, SESSION_COOKIE_SECURE
+- 2026-12-29 tests/test_qc_provider_hardening.py — DEBT-61..63 tests

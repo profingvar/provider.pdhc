@@ -1,0 +1,29 @@
+# DEBT-62: repository-root build context guard. The service image is built
+# from provider_portal/ (see provider_portal/.dockerignore); this file covers
+# any build run from the repository root.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.bak*
+**/*.bak*
+*.pre*
+**/*.pre*
+=*
+**/=*
+**/pdhc_keyauth
+**/tests/
+**/.pytest_cache/
+**/__pycache__/
+**/*.pyc
+.git
+.venv/
+venv/
+logs/
+**/*.log
+.DS_Store
+.claude/
+.vscode/
+.idea/
