@@ -292,6 +292,11 @@ def submit_report(receipt_token):
                 flash('Invalid JSON payload', 'error')
                 return render_template('report_form.html', task=task, transactions=transactions)
 
+        # "Delrapport" (interim) checkbox: a plan may receive several reports.
+        # Checked → interim (in-progress, keeps the task open); unchecked
+        # (default) → final report that completes the task. #1112.
+        final = not request.form.get('interim')
+
         try:
             _, receipt = ReportSubmissionService.submit(
                 receipt_token=receipt_token,
@@ -299,8 +304,10 @@ def submit_report(receipt_token):
                 provider_payload=provider_payload,
                 notes=notes,
                 receipt_message=receipt_message,
+                final=final,
             )
-            flash('Report submitted', 'success')
+            flash('Delrapport mottagen — uppgiften är fortfarande öppen'
+                  if not final else 'Rapport skickad och godkänd', 'success')
             return redirect(url_for('web.task_detail', receipt_token=receipt_token))
         except APIError as e:
             flash(e.message, 'error')
