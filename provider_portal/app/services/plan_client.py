@@ -24,6 +24,8 @@ import logging
 import requests
 from flask import current_app
 
+from . import clinical_note
+
 logger = logging.getLogger(__name__)
 
 # plan.pdhc response_type_name (lower-cased) -> (widget kind, gateway
@@ -133,11 +135,16 @@ def _build(plandef_guid):
     rt_names = _response_type_names()
 
     txn_by_concept = {}
+    note_headers = set()
     for act in plandef.get('activities', []):
         for tx in act.get('transactions', []):
             cg = tx.get('concept_guid')
             if cg:
                 txn_by_concept[cg] = tx
+                if clinical_note.is_clinical_note(cg, tx.get('concept_name')):
+                    # plan.pdhc keeps the header on the activity (T-0011).
+                    note_headers.add(clinical_note.find_header(tx)
+                                     or clinical_note.find_header(act))
 
     meta = {}
     for cg, tx in txn_by_concept.items():
@@ -160,6 +167,10 @@ def _build(plandef_guid):
             'anchor_high': c.get('anchor_high_text'),
             'options': options,
             'requirement_type': (tx.get('requirement_type') or 'required'),
+            # T-0015. Keyed by concept, so only an unambiguous header is usable.
+            'note_header': (next(iter(note_headers)) if len(note_headers) == 1
+                            and clinical_note.is_clinical_note(cg, tx.get('concept_name'))
+                            else None),
             'display': c.get('concept_display_text') or tx.get('concept_name') or '',
         }
     return meta

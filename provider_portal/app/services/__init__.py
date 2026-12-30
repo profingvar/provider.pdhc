@@ -1,3 +1,4 @@
+from . import clinical_note
 from .access_session import AccessSessionService
 from .task_intake import TaskIntakeService
 from .queue_management import QueueManagementService
@@ -13,6 +14,7 @@ from .status_callback import StatusCallbackService
 from .sync_scheduler import SyncScheduler
 
 __all__ = [
+    'clinical_note',
     'AccessSessionService',
     'TaskIntakeService',
     'QueueManagementService',

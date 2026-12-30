@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_clinical_note_field.html" import note_textarea %}
+{% block title %}Clinical Note not saved — PDHC Provider Portal{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Clinical Note NOT saved</h1>
+    <p class="lead">Task: <code>{{ task.receipt_token }}</code></p>
+    <p class="text-muted">Patient: {{ task.patient_name or '—' }} | CarePlan: {{ task.careplan_title or '—' }}</p>
+  </div>
+  <a href="{{ url_for('web.task_detail', receipt_token=task.receipt_token) }}" class="btn btn-sm btn-secondary">Back to Task</a>
+</div>
+
+<div class="card">
+  <p>The other values in the report were saved{% if task.status == 'completed' %} and the task is closed{% endif %}.
+     The note was refused because the active contract does not permit Clinical Note report-back.
+     When the contract has been updated, send the note again here. It keeps its original time,
+     and nothing else is sent twice.</p>
+  <p><strong>This portal does not keep the text of the note.</strong> Copy it before you leave
+     this page if the contract is not updated yet.</p>
+  <form method="post" action="{{ url_for('web.unsaved_notes', receipt_token=task.receipt_token) }}"
+        data-submit-once data-keep-text="{{ url_for('web.unsaved_notes', receipt_token=task.receipt_token) }}">
+    <input type="hidden" name="{{ keyauth_csrf_field }}" value="{{ keyauth_csrf_token() }}">
+    {% for note in notes %}
+    <p class="text-muted">Recorded {{ note.recorded_at }} · refused {{ note.refused_at.strftime('%Y-%m-%d %H:%M UTC') }}</p>
+    {{ note_textarea('note-' ~ note.guid, 'text_' ~ note.guid, note.header, note.text, required=False) }}
+    {% endfor %}
+    <div class="button-group">
+      <button type="submit" class="btn btn-success">Send the note again</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/clinical-note.js') }}"></script>{% endblock %}

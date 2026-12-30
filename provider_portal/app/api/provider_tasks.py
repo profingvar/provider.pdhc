@@ -8,6 +8,7 @@ from ..services import (
     GuidedResponseService,
     ReportSubmissionService,
     ReceiptService,
+    clinical_note,
 )
 from ..errors import APIError
 
@@ -83,6 +84,11 @@ def submit_report(receipt_token):
                             'concept_name': coding.get('display') or concept.get('text', ''),
                             'requirement_type': 'required',
                         })
+                        # A Clinical Note's own transaction (T-0015).
+                        note_tx = clinical_note.sidecar(pa).get('transaction_guid')
+                        if note_tx:
+                            transactions.append(dict(
+                                transactions[-1], transaction_guid=note_tx))
             GuidedResponseService.validate_observations(provider_payload['observations'], transactions)
         except APIError as e:
             if e.code == 'CAREPLAN_NOT_FOUND':
@@ -100,10 +106,18 @@ def submit_report(receipt_token):
         receipt_message=data.get('receipt_message'),
         final=bool(data.get('final', True)),
     )
-    return jsonify({
-        'task': task.to_dict(),
-        'receipt': receipt.to_dict(),
-    })
+    answer = {'task': task.to_dict(), 'receipt': receipt.to_dict()}
+    not_saved = getattr(receipt, 'notes_not_saved', None) or []
+    if receipt.status == 'partial':
+        answer['action'] = 'partial'
+        # Send the same report again once the contract permits notes: only the
+        # note is then saved (T-0015).
+        answer['notes_not_saved'] = [
+            {'transaction_guid': row.payload_snapshot['transaction_guid'],
+             'recorded_at': row.payload_snapshot['recorded_at'],
+             'code': 'SCOPE_VIOLATION', 'message': clinical_note.SCOPE_REFUSED}
+            for row, _ in not_saved]
+    return jsonify(answer)
 
 
 @api_bp.route('/provider-tasks/<receipt_token>/careplan-details', methods=['GET'])

@@ -12,6 +12,17 @@
   </div>
 </div>
 
+{% if unsaved_notes %}
+<div class="card" role="alert" style="border-left: 4px solid var(--danger, #991b1b); padding-left: 1rem; margin-bottom: 1rem;">
+  <h2>Clinical Note NOT saved</h2>
+  <p>{{ unsaved_notes|length }} Clinical Note(s) reported here are missing from the care record.
+     The other values were saved{% if task.status == 'completed' %}, and the task was closed without the note{% endif %}.
+     Clinical Note report-back was not permitted by the active contract.</p>
+  <p class="text-muted">When the contract has been updated, send the note again. It keeps its original time.</p>
+  <a href="{{ url_for('web.unsaved_notes', receipt_token=task.receipt_token) }}" class="btn btn-primary">Send the note again</a>
+</div>
+{% endif %}
+
 <div class="grid-2">
   <div class="card">
     <h2>Task Information</h2>
@@ -26,6 +37,7 @@
           <span class="badge badge-info">Acknowledged</span>
         {% elif task.status == 'completed' %}
           <span class="badge badge-success">Completed</span>
+          {% if unsaved_notes %}<span class="badge badge-danger">Clinical Note not saved</span>{% endif %}
         {% elif task.status == 'cancelled' %}
           <span class="badge badge-danger">Cancelled</span>
         {% else %}
@@ -90,6 +102,14 @@
     <div class="card" style="border-left: 4px solid var(--success); padding-left: 1rem;">
       <h2>Task Completed</h2>
       <p>Completed at <strong>{{ task.completed_at.strftime('%Y-%m-%d %H:%M UTC') if task.completed_at else '—' }}</strong></p>
+    </div>
+    {% endif %}
+
+    {% if can_write_note %}
+    <div class="card" style="margin-top:1rem">
+      <h2>Clinical Note</h2>
+      <p class="text-muted">Write a note on this patient's ongoing CarePlan.</p>
+      <a href="{{ url_for('web.new_clinical_note', task=task.receipt_token) }}" class="btn btn-primary">New Clinical Note</a>
     </div>
     {% endif %}
 

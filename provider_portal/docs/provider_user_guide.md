@@ -115,6 +115,24 @@ This information guides what data you need to collect and report.
 
 Re-submitting the same data is safe — the system is idempotent and will return the existing receipt.
 
+### Clinical Notes
+
+A Clinical Note is free text of at most 1024 characters on the patient's ongoing
+CarePlan. It is either part of the report form, when the CarePlan asks for it, or
+written with **New Clinical Note**.
+
+The contract must permit Clinical Notes. If it does not:
+
+- a note sent alone is not saved, and the page says so;
+- in a report with other values, the other values are saved and the note is not.
+  The page shows **Clinical Note NOT saved** with your text. Copy the text if you
+  leave the page: the portal does not keep it. The task shows the same warning
+  until the note has been sent.
+
+When the contract has been updated, choose **Send the note again** on the task.
+The note keeps its original time and nothing else is sent twice. A final report
+closes the task even if the note was refused; choose *Delrapport* to keep it open.
+
 ---
 
 ## 6. Receipts

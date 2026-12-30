@@ -138,6 +138,23 @@ For manual mode, `provider_payload` can be any JSON object (without `observation
 
 **Idempotency**: Submitting the same `provider_payload` hash returns 200 with existing receipt.
 
+**Clinical Note (T-0015)**: an observation whose transaction is the concept
+`00000000-0000-4000-8000-00000000c101`. `value` is text, 1–1024 characters after
+trimming; `note_header` is optional (1–120, default `Clinical Note`). The portal
+adds `care_plan_guid` and refuses with 422 `CARE_PLAN_MISSING` when there is none.
+
+The contract must name the concept, otherwise:
+- *Only notes, or a QuestionnaireResponse with a note*: 403 `SCOPE_VIOLATION`.
+  Nothing was saved and the task stays open.
+- *Note among other observations*: 200 with `"action": "partial"`,
+  `receipt.status: "partial"` and `notes_not_saved: [{transaction_guid,
+  recorded_at, code, message}]`. The other values are saved. **A final report
+  also closes the task.** Send the same report again when the contract has been
+  updated: only the note is then sent, with its first `recorded_at`. The caller
+  must keep the text; the portal stores neither the text nor the header.
+
+`receipt.status` is also `partial` when gateway refused other values.
+
 ---
 
 ### GET /provider-tasks/{receipt_token}/careplan-details

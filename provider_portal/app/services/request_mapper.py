@@ -6,6 +6,8 @@ Supports both:
 """
 from datetime import datetime, timezone
 
+from . import clinical_note
+
 
 class RequestMapper:
 
@@ -48,6 +50,12 @@ class RequestMapper:
 
         # Extract careplan from contained resources
         careplan = _extract_careplan(fhir)
+        # The patient's shared CarePlan; the contained one's id is the order's.
+        care_plan_guid = (bundle_data.get('care_plan_guid')
+                          or clinical_note.resolve_care_plan_guid(fhir, careplan)
+                          or (careplan.get('id') if careplan else None))
+        careplan = clinical_note.attach_download_notes(
+            careplan, bundle_data.get('care_plan'))
 
         # Extract patient info from FHIR resource
         patient_name = _extract_patient_name(fhir)
@@ -92,7 +100,7 @@ class RequestMapper:
             'status': 'dispatched',
             'patient_guid': patient_guid,
             'patient_name': patient_name,
-            'careplan_guid': careplan.get('id') if careplan else None,
+            'careplan_guid': care_plan_guid,
             'careplan_title': title,
             'dispatched_at': dispatched_at,
             'due_at': due_at,

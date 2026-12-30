@@ -7,6 +7,7 @@ Supports both:
 import logging
 import requests as http_requests
 from ..errors import APIError
+from .clinical_note import SCOPE_REFUSED
 
 logger = logging.getLogger(__name__)
 
@@ -101,9 +102,52 @@ class UpstreamClient:
 
         logger.info('Submitting report for SR %s', service_request_guid)
 
-        resp = self.session.post(url, json=body, timeout=30)
+        try:
+            resp = self.session.post(url, json=body, timeout=30)
+        except http_requests.RequestException as e:
+            # An error page would cost the provider what they typed.
+            logger.warning('Report not delivered: %s', type(e).__name__)
+            raise APIError(
+                'The care system did not answer, so it is not certain that the '
+                'report arrived.',
+                code='UPSTREAM_UNREACHABLE', status_code=502,
+            ) from None
         self._check_response(resp, 'report')
         return resp.json()
+
+    def submit_clinical_note(self, body):
+        """Send one spontaneous Clinical Note to gateway.pdhc (T-0015)."""
+        logger.info('Submitting a Clinical Note')
+        try:
+            resp = self.session.post(f'{self.base_url}/provider/clinical-note',
+                                     json=body, timeout=30)
+        except http_requests.RequestException as e:
+            logger.warning('Clinical Note not delivered: %s', type(e).__name__)
+            raise APIError(
+                'The care system did not answer, so it is not certain that the '
+                'note arrived. Send it again unchanged: the same note is not '
+                'stored twice.',
+                code='UPSTREAM_UNREACHABLE', status_code=502,
+            ) from None
+        try:
+            answer = resp.json()
+        except ValueError:
+            answer = None
+        answer = answer if isinstance(answer, dict) else {}
+        if resp.status_code == 403 and 'SCOPE_VIOLATION' in (
+                answer.get('code'), answer.get('error')):
+            raise APIError(
+                SCOPE_REFUSED, code='SCOPE_VIOLATION', status_code=403)
+        if resp.status_code == 422:
+            details = [d for d in answer.get('details') or [] if isinstance(d, dict)]
+            reasons = '; '.join(str(d['message']) for d in details if d.get('message'))
+            raise APIError(
+                'The care system did not accept the note: '
+                + (reasons or answer.get('message') or 'validation failed'),
+                code='VALIDATION_ERROR', status_code=422, details=details,
+            )
+        self._check_response(resp, 'clinical note')
+        return answer
 
     def ack_receipt(self, receipt_token):
         """Acknowledge a push delivery receipt."""
@@ -159,14 +203,15 @@ class UpstreamClient:
         # gateway may be GRANT_EXPIRED, SCOPE_VIOLATION, or a genuine
         # scope/permission denial — flattening them all to "insufficient
         # permissions" hides the real cause from the operator/provider.
-        up_code, up_msg = None, None
+        up_code, up_msg, up_details = None, None, None
         try:
             body = resp.json()
             if isinstance(body, dict):
                 up_code = body.get('code') or body.get('error')
                 up_msg = body.get('message')
-        except Exception:
-            pass
+                up_details = body.get('details')
+        except ValueError:
+            pass   # not JSON: the status and text below say what there is
         detail = (f'{up_code}: {up_msg}' if up_code and up_msg
                   else (up_msg or up_code or (resp.text or '')[:200]))
         if resp.status_code == 401:
@@ -178,6 +223,7 @@ class UpstreamClient:
             raise APIError(
                 f'Upstream denied {operation}: {detail or "forbidden"}',
                 code=up_code or 'UPSTREAM_AUTH_DENIED', status_code=502,
+                details=up_details if isinstance(up_details, list) else None,
             )
         raise APIError(
             f'Upstream error on {operation}: HTTP {resp.status_code}'

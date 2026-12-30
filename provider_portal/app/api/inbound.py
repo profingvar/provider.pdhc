@@ -122,6 +122,7 @@ def _process_push(fhir_resource, receipt_token, grant_token,
     """Store the pushed ServiceRequest as InboundRequest + ProviderTask."""
     from ..extensions import db
     from ..models import InboundRequest, ProviderTask, CarePlanCache, TaskAuditLog
+    from ..services.clinical_note import resolve_care_plan_guid
     from ..services.request_mapper import RequestMapper, _extract_careplan, _extract_patient_name, _extract_title
     from datetime import datetime as dt
 
@@ -205,6 +206,7 @@ def _process_push(fhir_resource, receipt_token, grant_token,
         status='dispatched',
         patient_guid=patient_guid,
         patient_name=patient_name,
+        careplan_guid=resolve_care_plan_guid(fhir_resource, careplan),
         careplan_title=title,
         priority=fhir_resource.get('priority', 'routine'),
     )

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_clinical_note_field.html" import note_textarea, note_denied %}
 {% block title %}Submit Report — {{ task.receipt_token }}{% endblock %}
 
 {% block content %}
@@ -77,8 +78,9 @@
     <div class="card" style="margin:.5rem 0;padding:.75rem 1rem;background:var(--bg-secondary,#f8f9fa);">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap;">
         <div>
-          <strong>{{ tx.concept_name }}</strong>
-          {% if tx.kind and tx.kind != 'text' %}<span class="text-muted" style="font-size:.8em;"> · {{ tx.kind }}</span>{% endif %}
+          <strong>{{ tx.note_header if tx.kind == 'clinical_note' else tx.concept_name }}</strong>
+          {% if tx.kind == 'clinical_note' %}<span class="text-muted" style="font-size:.8em;"> · Clinical Note</span>
+          {% elif tx.kind and tx.kind != 'text' %}<span class="text-muted" style="font-size:.8em;"> · {{ tx.kind }}</span>{% endif %}
           <div class="text-muted monospace" style="font-size:10px;">{{ tx.concept_guid }}</div>
         </div>
         <div style="text-align:right;">
@@ -109,12 +111,18 @@
       <input type="hidden" name="kind_{{ i }}" value="{{ tx.kind }}">
       <input type="hidden" name="response_type_{{ i }}" value="{{ tx.response_type }}">
 
+      {% if tx.kind == 'clinical_note' %}
+      {{ note_denied(note_denied_at, mixed=transactions|length > 1) }}
+      {% if tx.recorded_at %}<input type="hidden" name="recorded_{{ i }}_0" value="{{ tx.recorded_at }}">{% endif %}
+      {{ note_textarea('note-' ~ i, 'value_' ~ i ~ '_0', tx.note_header, tx.value, required=False) }}
+      {% else %}
       <div class="readings" id="readings-{{ i }}" data-nextj="1">
         {{ reading(i, 0, tx, first=True) }}
       </div>
       <template id="tpl-{{ i }}">{{ reading(i, '__J__', tx, first=False) }}</template>
       <button type="button" class="btn btn-sm btn-secondary" onclick="addReading({{ i }})"
               style="margin-top:.25rem;">+ Add reading</button>
+      {% endif %}
     </div>
     {% endfor %}
 
@@ -162,7 +170,7 @@ function addReading(i) {
     <input type="hidden" name="{{ keyauth_csrf_field }}" value="{{ keyauth_csrf_token() }}">
     <div class="form-group">
       <label for="provider_payload">Provider Payload (JSON)</label>
-      <textarea id="provider_payload" name="provider_payload" class="form-control monospace" rows="10" required>{"notes": ""}</textarea>
+      <textarea id="provider_payload" name="provider_payload" class="form-control monospace" rows="10" required>{{ payload_raw or '{"notes": ""}' }}</textarea>
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -181,3 +189,5 @@ function addReading(i) {
   </form>
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/clinical-note.js') }}"></script>{% endblock %}

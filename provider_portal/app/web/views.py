@@ -2,7 +2,7 @@ import os
 from flask import render_template, request, flash, redirect, url_for, session, current_app, send_file, g
 from . import web_bp
 from ..models import Provider, ProviderTask, SubmissionReceipt, TaskAuditLog, SyncState, InboundRequest, GatewayReceipt
-from ..services import AcknowledgementService, ReportSubmissionService
+from ..services import AcknowledgementService, ReportSubmissionService, clinical_note
 from ..errors import APIError
 from pdhc_keyauth import login_required
 
@@ -90,9 +90,11 @@ def task_detail(receipt_token):
             sr_notes = notes[0].get('text', '')
 
     return render_template('task_detail.html', task=task,
+                           unsaved_notes=clinical_note.unsaved_notes(receipt_token, pguid),
                            audit_entries=audit_entries, inbound=inbound,
                            careplan=careplan, goals_by_id=goals_by_id,
-                           sr_notes=sr_notes)
+                           sr_notes=sr_notes,
+                           can_write_note=clinical_note.note_plan(task, inbound) is not None)
 
 
 @web_bp.route('/tasks/<receipt_token>/accept', methods=['POST'])
@@ -134,6 +136,7 @@ def submit_report(receipt_token):
                         'concept_name': tx.get('concept_name', ''),
                         'unit': tx.get('unit', ''),
                         'requirement_type': tx.get('requirement_type') or 'required',
+                        'note_header': clinical_note.find_header(tx),
                     })
             else:
                 # Fallback 1: legacy detail.code.coding shape.
@@ -164,13 +167,17 @@ def submit_report(receipt_token):
                     code = coding.get('code', '')
                     if not code:
                         continue
+                    note = clinical_note.sidecar(pa)
                     transactions.append({
-                        'transaction_guid': code,
+                        'transaction_guid': note.get('transaction_guid') or code,
                         'activity_guid': activity_guid,
                         'concept_guid': code,
                         'concept_name': coding.get('display') or concept.get('text', ''),
                         'unit': '',
-                        'requirement_type': 'required',
+                        'requirement_type': note.get('requirement_type') or 'required',
+                        'note_header': (clinical_note.find_header(pa)
+                                        or clinical_note.find_header(
+                                            {'extension': activity.get('extension')})),
                     })
 
     # Enrich each requested observation with plan.pdhc widget metadata
@@ -198,6 +205,23 @@ def submit_report(receipt_token):
         else:
             tx.setdefault('kind', 'text')
             tx.setdefault('response_type', 'numeric')
+        # T-0015: a Clinical Note is a text box under the CarePlan's header,
+        # also when plan.pdhc could not be asked.
+        if clinical_note.is_clinical_note(tx.get('concept_guid'), tx.get('concept_name')):
+            tx.update(kind='clinical_note', response_type='text', unit='',
+                      min=None, max=None, step=None, options=[],
+                      note_header=(tx.get('note_header') or (m or {}).get('note_header')
+                                   or clinical_note.DEFAULT_HEADER))
+
+    inbound = InboundRequest.query.filter_by(
+        receipt_token=receipt_token, provider_guid=pguid).first()
+
+    def _page():
+        return render_template(
+            'report_form.html', task=task, transactions=transactions,
+            payload_raw=request.form.get('provider_payload'),
+            note_denied_at=clinical_note.last_denied_at(
+                inbound.contract_guid if inbound else None, pguid))
 
     if request.method == 'POST':
         import json
@@ -235,6 +259,11 @@ def submit_report(receipt_token):
         if obs_count:
             observations = []
             now_iso = dt.now(tz.utc).isoformat()
+            interim = bool(request.form.get('interim'))
+            # A refused report must not cost the provider the typed note.
+            for i, tx in enumerate(transactions):
+                if tx['kind'] == 'clinical_note':
+                    tx['value'] = request.form.get(f'value_{i}_0', '')
             for i in range(int(obs_count)):
                 transaction_guid = request.form.get(f'transaction_guid_{i}', '')
                 activity_guid = request.form.get(f'activity_guid_{i}', '')
@@ -242,6 +271,15 @@ def submit_report(receipt_token):
                 kind = request.form.get(f'kind_{i}', '') or 'text'
                 rtype = request.form.get(f'response_type_{i}', '') or 'numeric'
                 concept_name = request.form.get(f'concept_name_{i}', '')
+                # Decided by the CarePlan, not by the form's hidden fields.
+                note_tx = (transactions[i] if i < len(transactions)
+                           and transactions[i]['kind'] == 'clinical_note'
+                           and transactions[i]['concept_guid'] == concept_guid else None)
+                if note_tx and not request.form.get(f'value_{i}_0', '').strip() \
+                        and note_tx['requirement_type'] in ('required', 'obligatory') \
+                        and not interim:
+                    flash(f'"{note_tx["note_header"]}": the Clinical Note is empty', 'error')
+                    return _page()
                 # One concept may have several readings (repeatable rows):
                 # value_{i}_{j}. Collect every j present rather than tracking
                 # a per-concept count, so client-added rows are picked up.
@@ -254,12 +292,12 @@ def submit_report(receipt_token):
                     if not value_raw:
                         continue  # skip empty readings
                     try:
-                        value, eff_rtype = _coerce(value_raw, kind, rtype)
+                        value, eff_rtype = ((value_raw, 'text') if note_tx
+                                            else _coerce(value_raw, kind, rtype))
                     except ValueError:
                         flash(f'"{concept_name or concept_guid}": '
                               f'"{value_raw}" is not a valid number', 'error')
-                        return render_template('report_form.html', task=task,
-                                               transactions=transactions)
+                        return _page()
                     obs = {
                         'transaction_guid': transaction_guid or concept_guid,
                         'activity_guid': activity_guid,
@@ -269,6 +307,10 @@ def submit_report(receipt_token):
                         'recorded_at': _to_iso(
                             request.form.get(f'recorded_{i}_{j}', '').strip(), now_iso),
                     }
+                    if note_tx:
+                        obs.update(transaction_guid=note_tx['transaction_guid'],
+                                   concept_guid=note_tx['concept_guid'],
+                                   note_header=note_tx['note_header'])
                     obs_notes = request.form.get(f'note_{i}_{j}', '').strip()
                     if obs_notes:
                         obs['notes'] = obs_notes
@@ -276,7 +318,7 @@ def submit_report(receipt_token):
 
             if not observations:
                 flash('Please fill in at least one observation value', 'error')
-                return render_template('report_form.html', task=task, transactions=transactions)
+                return _page()
 
             provider_payload = {'observations': observations}
             notes = request.form.get('notes', '').strip() or None
@@ -290,7 +332,7 @@ def submit_report(receipt_token):
                 provider_payload = json.loads(payload_raw)
             except json.JSONDecodeError:
                 flash('Invalid JSON payload', 'error')
-                return render_template('report_form.html', task=task, transactions=transactions)
+                return _page()
 
         # "Delrapport" (interim) checkbox: a plan may receive several reports.
         # Checked → interim (in-progress, keeps the task open); unchecked
@@ -306,13 +348,105 @@ def submit_report(receipt_token):
                 receipt_message=receipt_message,
                 final=final,
             )
-            flash('Delrapport mottagen — uppgiften är fortfarande öppen'
-                  if not final else 'Rapport skickad och godkänd', 'success')
+            if receipt.status == 'partial':
+                flash(receipt.message, 'warning')
+            else:
+                flash('Delrapport mottagen — uppgiften är fortfarande öppen'
+                      if not final else 'Rapport skickad och godkänd', 'success')
+            not_saved = getattr(receipt, 'notes_not_saved', None)
+            if not_saved:
+                # Shown, not redirected: the text exists on this page only.
+                return _unsaved_notes_page(
+                    task, [row for row, _ in not_saved],
+                    {row.guid: obs['value'] for row, obs in not_saved})
             return redirect(url_for('web.task_detail', receipt_token=receipt_token))
         except APIError as e:
             flash(e.message, 'error')
+            if e.code == 'SCOPE_VIOLATION' and obs_count:
+                # Nothing was saved, so a resend is the first attempt again.
+                for i, tx in enumerate(transactions):
+                    if tx['kind'] == 'clinical_note' and tx.get('value'):
+                        tx['recorded_at'] = _to_iso(
+                            request.form.get(f'recorded_{i}_0', '').strip(), now_iso)
 
-    return render_template('report_form.html', task=task, transactions=transactions)
+    return _page()
+
+
+def _unsaved_notes_page(task, refusals, texts):
+    return render_template('clinical_note_unsaved.html', task=task, notes=[
+        {'guid': r.guid, 'text': texts.get(r.guid, ''),
+         'header': clinical_note.header_for(task.receipt_token, r),
+         'recorded_at': r.payload_snapshot.get('recorded_at'),
+         'refused_at': r.created_at} for r in refusals])
+
+
+@web_bp.route('/tasks/<receipt_token>/unsaved-notes', methods=['GET', 'POST'])
+@login_required
+def unsaved_notes(receipt_token):
+    """Clinical Notes the contract refused in a report that was otherwise
+    saved: send them again, with their first time (T-0015)."""
+    pguid = _get_provider_guid()
+    task = ProviderTask.query.filter_by(
+        receipt_token=receipt_token, provider_guid=pguid).first_or_404()
+    refusals = clinical_note.unsaved_notes(receipt_token, pguid)
+    texts = {}
+    if request.method == 'POST':
+        typed = [(r, request.form.get(f'text_{r.guid}', '')) for r in refusals]
+        typed = [(r, text) for r, text in typed if text.strip()]
+        if not typed:
+            flash('The Clinical Note is empty', 'error')
+        problems = []
+        for refusal, text in typed:
+            try:
+                clinical_note.resend_refused(refusal, text)
+                flash('Clinical Note saved', 'success')
+            except APIError as e:
+                texts[refusal.guid] = text
+                if e.message not in problems:
+                    problems.append(e.message)
+        for message in problems:
+            flash(message, 'error')
+        if typed and not texts:
+            return redirect(url_for('web.task_detail', receipt_token=receipt_token))
+        refusals = clinical_note.unsaved_notes(receipt_token, pguid)
+    if not refusals:
+        return redirect(url_for('web.task_detail', receipt_token=receipt_token))
+    return _unsaved_notes_page(task, refusals, texts)
+
+
+@web_bp.route('/clinical-notes/new', methods=['GET', 'POST'])
+@login_required
+def new_clinical_note():
+    """A spontaneous Clinical Note on a patient's ongoing CarePlan (T-0015)."""
+    pguid = _get_provider_guid()
+    plans = clinical_note.ongoing_care_plans(pguid)
+    plan = clinical_note.find_note_plan(request.values.get('task'), pguid)
+    form = {
+        'note_header': request.form.get('note_header', clinical_note.DEFAULT_HEADER),
+        'text': request.form.get('text', ''),
+        'recorded_at': None,
+    }
+    status = 200
+    if request.method == 'POST':
+        recorded_at = clinical_note.recorded_at_or_now(request.form.get('recorded_at'))
+        try:
+            clinical_note.submit_spontaneous(
+                plan, pguid, form['note_header'], form['text'], recorded_at)
+            flash('Clinical Note sent', 'success')
+            return redirect(url_for('web.task_detail',
+                                    receipt_token=plan['receipt_token']))
+        except APIError as e:
+            flash(e.message, 'error')
+            status = e.status_code
+            if status >= 500 or e.code == 'SCOPE_VIOLATION':
+                form['recorded_at'] = recorded_at   # a resend is the same note
+            if status >= 500:
+                status = 200   # a proxy may replace a 5xx page, and the typed note
+    return render_template('clinical_note_form.html', plans=plans,
+                           selected=plan, note_denied_at=(
+                               clinical_note.last_denied_at(
+                                   plan['inbound'].contract_guid, pguid)
+                               if plan else None), **form), status
 
 
 @web_bp.route('/receipts')

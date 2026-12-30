@@ -144,3 +144,11 @@
 
 ## #1011 DEPLOYED 2026-11-24
 plan_client sends provider1 key (2c36fa0) deployed after the operator set PLAN_SOURCE_SERVICE/PLAN_SERVICE_KEY (pk1). Smoke 12/12 incl. keyed 200 / bare 401 on a gated read.
+
+## 2026-12-30 — T-0015: PDHC Clinical Note v1.0 (LOCAL ONLY, not pushed or deployed)
+- Scheduled note in the report form, and a spontaneous "New Clinical Note" sent to gateway `POST /provider/clinical-note`. Both carry `care_plan_guid`; text 1-1024, header 1-120.
+- The contract must name the concept (gateway 09166e7). Full refusal: "nothing saved", text and time kept in the form. Partial: receipt `partial`, a page with the unsaved text, a warning on the task, and a retry that sends only the note with its first `recorded_at`. Forms warn when the same contract refused a note last time.
+- The note's text and header are never written to this database or its logs. A refused note is recorded by transaction guid and time only.
+- A report that gets no answer is now an error message on the form (502 in the API) instead of a server error page.
+- Two stale tests updated to the vendored keyauth of bd5fb75.
+- Tests: 221 passed. Deploy gateway before this service.

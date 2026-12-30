@@ -251,3 +251,29 @@ with a mechanism is a separate decision. Recorded in CLAUDE.md §4.
 - /Users/martiningvar/T7_sidewinder/provider.pdhc/deploy/smoke_siblings.py — keyed plan probes; key-accepted check
 - /Users/martiningvar/T7_sidewinder/provider.pdhc/provider_portal/tests/test_plan_client_key_1011.py (NEW)
 - /Users/martiningvar/T7_sidewinder/provider.pdhc/progress.md, /Users/martiningvar/T7_sidewinder/provider.pdhc/changed_files.md
+
+## 2026-12-30 — T-0015: PDHC Clinical Note v1.0
+- changed_files.md
+- progress.md
+- provider_portal/app/api/inbound.py
+- provider_portal/app/api/provider_tasks.py
+- provider_portal/app/services/__init__.py
+- provider_portal/app/services/clinical_note.py
+- provider_portal/app/services/guided_response.py
+- provider_portal/app/services/plan_client.py
+- provider_portal/app/services/report_submission.py
+- provider_portal/app/services/request_mapper.py
+- provider_portal/app/services/upstream_client.py
+- provider_portal/app/web/views.py
+- provider_portal/docs/api_contract.md
+- provider_portal/docs/provider_user_guide.md
+- provider_portal/static/js/clinical-note.js
+- provider_portal/templates/_clinical_note_field.html
+- provider_portal/templates/base.html
+- provider_portal/templates/clinical_note_form.html
+- provider_portal/templates/clinical_note_unsaved.html
+- provider_portal/templates/receipts.html
+- provider_portal/templates/report_form.html
+- provider_portal/templates/task_detail.html
+- provider_portal/tests/test_clinical_note_0015.py
+- provider_portal/tests/test_qc_provider_hardening.py

@@ -79,6 +79,8 @@ class GuidedResponseService:
             }
             if obs.get('notes'):
                 entry['notes'] = obs['notes']
+            if obs.get('note_header'):  # Clinical Note (T-0015)
+                entry['note_header'] = obs['note_header']
             # Graph observations: pass through response_type and graph fields
             if obs.get('response_type') == 'graph':
                 entry['response_type'] = 'graph'

@@ -1,0 +1,21 @@
+{# The Clinical Note textarea with its live counter (T-0015).
+   Needs static/js/clinical-note.js on the page. #}
+{% macro note_denied(denied_at, mixed=False) %}
+{% if denied_at %}
+<div class="flash flash-warning" role="note">
+  The active contract did not permit Clinical Notes on {{ denied_at.strftime('%Y-%m-%d %H:%M UTC') }}.
+  Unless it has been changed since, a note will not be saved.
+  {% if mixed %}<strong>A final report then closes the task without the note.</strong>
+  Choose "Delrapport" to keep the task open.{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+{% macro note_textarea(id, name, label, value='', required=True, rows=8) %}
+<div class="form-group">
+  <label for="{{ id }}">{{ label }}</label>
+  <textarea id="{{ id }}" name="{{ name }}" class="form-control" rows="{{ rows }}"
+            maxlength="1024" data-note-counter="{{ id }}-count"
+            aria-describedby="{{ id }}-count" {% if required %}required{% endif %}>{{ value or '' }}</textarea>
+  <span id="{{ id }}-count" class="text-muted">{{ (value or '')|length }} / 1024</span>
+</div>
+{% endmacro %}
