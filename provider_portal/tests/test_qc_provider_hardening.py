@@ -1,3 +1,4 @@
+# ruff: noqa: S101, S105, S106 - pytest asserts; every credential here is fake
 """QC Batch #4 (DEBT-61..63): provider hardening.
 
 Covers the boot guards, constant-time X-Push-Secret comparison, CSRF on the
@@ -278,9 +279,12 @@ def test_css_base_font_and_focus_ring():
 # ── Packaging: keyauth pin, .dockerignore, .gitignore ────────────────────
 
 def test_pdhc_keyauth_pinned_to_723b396():
-    req = (PORTAL / 'requirements.txt').read_text()
-    assert ('pdhc_keyauth @ https://github.com/profingvar/pdhc_keyauth/'
-            'archive/723b396.tar.gz') in req
+    """bd5fb75: the repo is private, so the image uses a vendored copy that the
+    Dockerfile checks; dev/test hosts install the pinned commit."""
+    req = (PORTAL / 'requirements-keyauth.txt').read_text()
+    assert re.search(r'^pdhc-keyauth @ git\+https://github\.com/profingvar/'
+                     r'pdhc_keyauth\.git@723b396[0-9a-f]{33}$', req, re.M)
+    assert 'test -f pdhc_keyauth/security.py' in (PORTAL / 'Dockerfile').read_text()
 
 
 @pytest.mark.parametrize('path', [REPO / '.dockerignore', PORTAL / '.dockerignore'])
@@ -290,10 +294,10 @@ def test_dockerignore_excludes_secrets_and_backups(path):
         assert pattern in lines or f'**/{pattern}' in lines, (path, pattern)
 
 
-def test_portal_dockerignore_excludes_tests_and_local_keyauth():
+def test_portal_dockerignore_excludes_tests_and_keeps_vendored_keyauth():
     lines = {l.strip() for l in (PORTAL / '.dockerignore').read_text().splitlines()}
     assert 'tests/' in lines
-    assert 'pdhc_keyauth' in lines
+    assert 'pdhc_keyauth' not in lines   # the image needs the vendored copy
     assert '=2.32.0' in lines
 
 
